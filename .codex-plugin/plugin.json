@@ -6,7 +6,7 @@
     "name": "Aurakl",
     "url": "https://aurakl.ai"
   },
-  "homepage": "https://crevo.aurakl.ai",
+  "homepage": "https://aurakl.ai",
   "repository": "https://github.com/AuraklAI/loom-releases",
   "mcpServers": "./.mcp.json",
   "skills": "./skills"

@@ -57,5 +57,5 @@ If `loom_exec` returns `status: "suspended"` with a `hitl_prompt` object:
 
 - **Connectivity & Device Probe**: `loom_probe` (`target`: `"all"`, `"device"`, or a specific target name).
 - **License Status**: `loom_license_status` (read-only edition, expiration date, remaining days).
-  - If status is `missing` / `expired` or a call fails with `license_expired` (exit codes `20`–`23`), guide the user to get a trial or paid key at `https://crevo.aurakl.ai/loom/pricing` and activate it via `loom license activate <YOUR_KEY>`.
+  - If status is `missing` / `expired` or a call fails with `license_expired` (exit codes `20`–`23`), guide the user to get a trial or paid key at `https://aurakl.ai/loom/pricing` and activate it via `loom license activate <YOUR_KEY>`.
 - **Version Check**: `loom_update_check` (read-only check against the official Ed25519-signed release manifest; never modifies the local binary).

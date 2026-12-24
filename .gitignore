@@ -1,0 +1,19 @@
+# OS noise
+.DS_Store
+
+# Never commit release archives or binaries to Git history
+# Upload them as GitHub Releases assets instead.
+*.tar.gz
+*.tgz
+*.zip
+*.dmg
+*.exe
+bin/
+dist/
+
+# Never commit secrets or offline licenses
+*.key
+*.pem
+*.lic
+.env
+.env.*

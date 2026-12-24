@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="loomGrad" x1="16" y1="16" x2="112" y2="112" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2563EB"/>
+      <stop offset="100%" stop-color="#06B6D4"/>
+    </linearGradient>
+  </defs>
+  <rect x="14" y="14" width="100" height="100" rx="24" fill="url(#loomGrad)"/>
+  <path d="M38 42H90M38 64H90M38 86H90" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round" stroke-opacity="0.35"/>
+  <path d="M44 36V92M84 36V92" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round" stroke-opacity="0.35"/>
+  <path d="M44 42L64 64L84 42M44 86L64 64L84 86" stroke="#FFFFFF" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="44" cy="42" r="6" fill="#FFFFFF"/>
+  <circle cx="84" cy="42" r="6" fill="#FFFFFF"/>
+  <circle cx="64" cy="64" r="8" fill="#FFFFFF"/>
+  <circle cx="44" cy="86" r="6" fill="#FFFFFF"/>
+  <circle cx="84" cy="86" r="6" fill="#FFFFFF"/>
+</svg>

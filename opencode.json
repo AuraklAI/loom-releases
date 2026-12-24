@@ -1,0 +1,17 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "instructions": [
+    "rules/AGENTS.md"
+  ],
+  "mcp": {
+    "servers": {
+      "loom": {
+        "type": "local",
+        "command": ["loom", "--enable-device-operator", "mcp", "serve"],
+        "environment": {
+          "LOOM_NO_UPDATE_CHECK": "1"
+        }
+      }
+    }
+  }
+}

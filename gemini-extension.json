@@ -1,0 +1,15 @@
+{
+  "name": "loom",
+  "version": "0.2.0",
+  "description": "Deterministic agent & StepGraph SOP runtime with native desktop/computer-use, HITL approvals, run forking, and SOP authoring/QA/release governance.",
+  "contextFileName": "GEMINI.md",
+  "mcpServers": {
+    "loom": {
+      "command": "loom",
+      "args": ["--enable-device-operator", "mcp", "serve"],
+      "env": {
+        "LOOM_NO_UPDATE_CHECK": "1"
+      }
+    }
+  }
+}

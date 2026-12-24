@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "loom": {
+      "command": "loom",
+      "args": ["--enable-device-operator", "mcp", "serve"],
+      "env": {
+        "LOOM_NO_UPDATE_CHECK": "1"
+      }
+    }
+  }
+}

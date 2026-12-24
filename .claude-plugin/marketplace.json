@@ -1,0 +1,21 @@
+{
+  "name": "aurakl-loom",
+  "owner": {
+    "name": "Aurakl",
+    "url": "https://aurakl.ai"
+  },
+  "metadata": {
+    "description": "Official Loom Agent Plugin marketplace catalog.",
+    "version": "0.2.0"
+  },
+  "plugins": [
+    {
+      "name": "loom",
+      "source": "./",
+      "description": "Deterministic agent & StepGraph SOP runtime with native desktop/computer-use, HITL approvals, run forking, and SOP authoring/QA/release governance.",
+      "version": "0.2.0",
+      "homepage": "https://crevo.aurakl.ai",
+      "repository": "https://github.com/AuraklAI/loom-releases"
+    }
+  ]
+}

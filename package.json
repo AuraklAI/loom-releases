@@ -1,0 +1,29 @@
+{
+  "name": "@aurakl/loom-plugin",
+  "version": "0.2.0",
+  "description": "Loom deterministic agent & StepGraph SOP runtime plugin: skills, prompt templates, and MCP server configuration for Pi and multi-ecosystem coding agents.",
+  "keywords": [
+    "pi-package",
+    "loom",
+    "mcp",
+    "step-graph",
+    "sop",
+    "computer-use",
+    "agent-skills"
+  ],
+  "homepage": "https://crevo.aurakl.ai",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/AuraklAI/loom-releases.git"
+  },
+  "author": "Aurakl <https://aurakl.ai>",
+  "license": "Proprietary",
+  "pi": {
+    "skills": [
+      "./skills"
+    ],
+    "prompts": [
+      "./prompts"
+    ]
+  }
+}

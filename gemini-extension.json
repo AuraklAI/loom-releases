@@ -1,6 +1,6 @@
 {
   "name": "loom",
-  "version": "0.2.0",
+  "version": "0.2.2",
   "description": "Deterministic agent & StepGraph SOP runtime with native desktop/computer-use, HITL approvals, run forking, and SOP authoring/QA/release governance.",
   "contextFileName": "GEMINI.md",
   "mcpServers": {

@@ -189,6 +189,8 @@ flowchart TB
 ```
 - Any `effect_safety` other than `"read_only"` **must** declare `compensation` with `"mode": "auto"` (plus `target_uri`) or `"mode": "require_intervention"` (plus non-empty `reason`), else `.missing_write_compensation`.
 
+> **URI Selection Rule (Fail-Closed)**: Do **not** invent custom `operator://<domain>/<action>` URIs unless backed by a registered host/kernel plugin — Loom's `CapabilityGateway` rejects unregistered URIs fail-closed. Use `script://<name>` for custom local logic (declared under top-level `scripts` and sealed with `loom compile --sync-hashes`), `mcp://<server>/<tool>` for external services, `tool://...` for built-in fs/web/bash tools, and `device://desktop/*` for native Computer Use (when enabled via `--enable-device-operator` or `LOOM_DEVICE_DRIVER=native_os`). Note that `operator://nexus/...` examples later in this guide are illustrative placeholders for enterprise kernel-registered connectors, not default built-ins.
+
 #### 2) `"model"` (Bounded LLM Step)
 ```json
 "action": {
@@ -213,6 +215,20 @@ flowchart TB
   - `["tool://..."]`: allowlisted tools intersected with run-level permissions.
   - `null` / omitted: inherits run-level allowlist without narrowing.
 - `work_mode`: `"single_submission"` (default) or `"progressive"` (`source`, `manifest_schema`, `item_schema`, `items_path`, `item_id_path`—`source` must also be bound in step `inputs`).
+- **Computer Use Best Practice**: For adaptive GUI/desktop steps (requires `--enable-device-operator` or `LOOM_DEVICE_DRIVER=native_os`), use a scoped allowlist instead of `null`:
+  ```json
+  "capability_policy": {
+    "allowed_uris": [
+      "device://desktop/window",
+      "device://desktop/observe",
+      "device://desktop/batch",
+      "device://desktop/act",
+      "device://desktop/clipboard"
+    ],
+    "max_safety": "write_non_idempotent"
+  }
+  ```
+  Guide the step to merge consecutive deterministic clicks/inputs into `desktop_batch` (0 cloud round-trips with local postcondition assertions) and pair with a step-level `acceptance` contract. See [Capabilities & Validators Spec §2.2](sop-capabilities-and-validators-spec.md#22-native-computer-use-primitives-devicedesktop).
 
 #### 3) `"human"` (Persistent Zero-Memory HITL Pause)
 ```json

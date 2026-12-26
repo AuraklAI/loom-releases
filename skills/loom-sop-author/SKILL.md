@@ -1,11 +1,13 @@
 ---
 name: loom-sop-author
-description: Design, write, refactor, validate, compile, blind-QA, and release deterministic Loom StepGraph SOP packages (`format_version: 1`, `$include` modular packages, acceptance contracts, heterogeneous judge panels, sandboxed scripts, and canary/promote/rollback governance). Use whenever the user asks to create or modify a Loom SOP, debug a `loom_sop_check` / `loom_sop_compile` error, add scripts/validators to an SOP, or run QA and release governance via Loom MCP tools.
+description: Design, write, refactor, validate, compile self-contained `.loom` bundles (`--sync-hashes`), blind-QA, and release deterministic Loom StepGraph SOP packages (`format_version: 1`, `$include` modular packages, acceptance contracts, heterogeneous judge panels, sandboxed scripts, and canary/promote/rollback governance). Use whenever the user asks to create or modify a Loom SOP, debug a `loom_sop_check` / `loom_sop_compile` error, pack a portable `.loom` file, add scripts/validators to an SOP, or run QA and release governance via Loom MCP tools or CLI.
 ---
 
 # Loom StepGraph SOP Author & Release Engineer
 
 StepGraph turns fragile free-text prompts into **deterministic, auditable, sealed workflows**: code controls routing, minimal-scope inputs, acceptance contracts, targeted rework, and reverse Saga rollback; models operate strictly inside bounded step slots.
+
+> **MCP Workspace Rule**: Always pass `"workspace_dir": "<absolute path to project>"` on every `loom_sop_*` and `loom_exec` call so `$include` files, scripts, and outputs resolve strictly inside the target project.
 
 ## 1. Reference Library (Load Only What You Need)
 
@@ -27,27 +29,29 @@ Do not guess StepGraph field names, enum values, or sandbox rules — read the s
 
 ## 2. Recommended Modular Package Layout
 
-For any non-trivial SOP (3+ steps), use the modular `source/` + `runtime/` package layout instead of one giant JSON file:
+For any non-trivial SOP (3+ steps), use the modular `source/` + `dist/` (or `runtime/`) layout:
 
 ```text
 definitions/<sop-name>/
 ├── source/
 │   ├── sop/
 │   │   ├── sop.json                    # Top-level metadata, inputs, final_outputs, step $include list
-│   │   ├── scripts.json                # Optional sandboxed scripts (each locked with sha256)
+│   │   ├── scripts.json                # Optional sandboxed scripts (sha256 synced automatically via --sync-hashes)
 │   │   ├── final-acceptance.json       # Final acceptance contract
 │   │   └── steps/
 │   │       └── 01-<step_id>/
 │   │           ├── step.json           # Step topology, action, inputs, outputs, next, recovery
 │   │           ├── guidance.json       # Model role/instructions (model steps only)
 │   │           └── acceptance.json     # Step acceptance checks array
-│   ├── schemas/                        # JSON Schema 2020-12 contracts
-│   ├── standards/                      # Domain quality standards
-│   ├── templates/                      # Output templates
-│   ├── scripts/                        # Sandboxed helper scripts (.mjs / .py)
+│   ├── schemas/                        # JSON Schema 2020-12 contracts (auto-packed into .loom)
+│   ├── standards/                      # Domain quality standards (auto-packed into .loom)
+│   ├── templates/                      # Output templates (auto-packed into .loom)
+│   ├── expert/                         # Optional persona/rubric JSON assets (auto-packed into .loom)
+│   ├── skills/                         # Optional local skills (auto-packed into .loom)
+│   ├── scripts/                        # Sandboxed helper scripts (.mjs / .py, auto-packed into .loom)
 │   └── qa_suite.json                   # Frozen independent QA suite
-└── runtime/
-    └── sop.json                        # Compiled/expanded single-file canonical JSON (or .loom)
+└── dist/
+    └── <sop-name>.loom                 # Self-contained portable bundle (plain or LEN2-encrypted)
 ```
 
 ## 3. Non-Negotiable Authoring Invariants
@@ -55,21 +59,25 @@ definitions/<sop-name>/
 - **Strict Schema & Zero Unknown Keys**: `format_version` must be `1`. Every unknown key or misspelled enum is rejected at compile time.
 - **Minimal Input Visibility**: Each step must explicitly bind only the upstream slots it needs in `inputs`. Never dump unrelated upstream blobs into a model step.
 - **Candidate vs. Accepted Isolation**: Every critical `model` or `operator` step should define an `acceptance` contract (`schema_conforms`, `required_fields`, `set_coverage`, `ref_integrity`, `probe://audit/*`, or `verifier://independent_judge`).
-- **Heterogeneous Judge Panel Pool Rule**: When configuring `verifier://independent_judge`, prefer pool-driven odd `panel_size` (e.g., `3` or `5`) without hardcoding fragile `panel_members`; even `panel_size` is rejected to prevent ties, and the runtime automatically draws distinct backup judges if a seat hits rate limits (`429`).
-- **Script Hash Integrity**: Whenever a script under `source/scripts/` is created or modified, recompute its `sha256:<hex>` digest and update `source/sop/scripts.json` before validating or compiling.
+- **Heterogeneous Judge Panel Pool Rule**: When configuring `verifier://independent_judge`, prefer pool-driven odd `panel_size` (e.g., `3` or `5`) without hardcoding fragile `panel_members`; even `panel_size` is rejected to prevent ties, and the runtime draws distinct backup judges if a seat hits `429`.
+- **Self-Contained Script Integrity (`sync_script_hashes`)**: Whenever scripts under `source/scripts/` change, compile with `sync_script_hashes: true` (CLI: `--sync-hashes`) so Loom recomputes every script's `sha256:<hex>` digest from disk and packs `scripts/`, `resources/`, `schemas/`, `standards/`, `templates/`, `expert/`, and `skills/` directly into one portable `.loom` file that runs in any empty directory.
 - **Write-Side Rollback & Reconcile**: Any step with non-read-only external side effects must declare an explicit compensation (`rollback`) or reconciliation strategy; never weaken an acceptance check or drop requirements just to make validation pass.
 
-## 4. Mandatory MCP Delivery Loop (Always Execute via Loom Tools)
+## 4. Two-Track Delivery Loop
 
-Never hand an unvalidated SOP back to the user. Always close the loop with Loom's MCP tools:
+Never hand an unvalidated SOP back to the user. Choose the track matching the user's stage:
 
-1. **Static Check**: Call `loom_sop_check` (`path` or `source_json`, optionally `strict_published: true`). Fix every reported rule violation before continuing.
-2. **Compile & Expand**: Call `loom_sop_compile`:
-   - Pass `plain: true` and `output_path: "definitions/<name>/runtime/sop.json"` to materialize the expanded canonical JSON (or omit `plain` when `LOOM_KEK_HEX` / `--kek-file` is configured to produce an encrypted `.loom` bundle).
-   - Optionally set `publish: true` and `channel: "stable"` (or staging channel) to register in the local catalog.
-3. **Independent Blind QA**: Call `loom_sop_qa` with `candidate`, `suite` (`qa_suite.json`), and a distinct `actor` from `author`. Verify `passed: true` and check `execution_mode`.
-4. **Release Governance**: Use `loom_sop_release`:
-   - Run `action: "diff"` against the current baseline to verify backward compatibility;
-   - Run `action: "canary"` (with `weight`, `qa_report_path`/`qa_report_json`) → `action: "promote"` (with `expected_revision`);
-   - Use `action: "rollback"` (with `reason` and optional `emergency_drain: true`) if a regression occurs.
-5. **Dry / Live Run Verification**: When appropriate, run the compiled SOP via `loom_exec` (`def_path` + `input_json`) and inspect formal outputs with `loom_run_deliverable`.
+### Track A — Fast Authoring & Portable `.loom` Dev Loop (Default for Authoring / Iteration)
+1. **Static Check**: Call `loom_sop_check` (`path`, `workspace_dir`, optionally `strict_published: true`). Fix every reported rule violation.
+2. **Compile Self-Contained Bundle**: Call `loom_sop_compile` with `workspace_dir`, `path`, `sync_script_hashes: true`, and `output_path`:
+   - For portable encrypted `.loom` (requires `~/.loom/kek.key`, `--kek-file`, or `LOOM_KEK_HEX`): omit `plain`, set `output_path: "dist/<name>.loom"`.
+   - For readable canonical JSON bundle: set `plain: true`, `output_path: "dist/<name>.json"`.
+   - CLI equivalent: `loom compile definitions/<name>/source/sop/sop.json --sync-hashes -o dist/<name>.loom`.
+3. **Smoke Run**: Execute the compiled `.loom` via `loom_exec` (`def_path`, `input_json`, `workspace_dir`) and inspect formal outputs with `loom_run_deliverable`.
+
+### Track B — Production Release Governance (Before Publishing / Updating Shared Channels)
+1. **Independent Blind QA**: Call `loom_sop_qa` with `candidate`, `suite` (`qa_suite.json`), `workspace_dir`, and a distinct `actor` from `author`. Verify `passed: true` and inspect `execution_mode`.
+2. **Compatibility Diff & Controlled Rollout**: Use `loom_sop_release` (with `workspace_dir`):
+   - `action: "diff"` against the current baseline to verify backward compatibility;
+   - `action: "canary"` (`weight`, `qa_report_path`/`qa_report_json`) → `action: "promote"` (`expected_revision`);
+   - `action: "rollback"` (`reason`, optional `emergency_drain: true`) if a regression occurs.

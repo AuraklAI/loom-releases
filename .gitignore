@@ -17,3 +17,6 @@ dist/
 *.lic
 .env
 .env.*
+
+# Local runtime state
+.loom_data/

@@ -51,7 +51,7 @@ Loom provides an orthogonal built-in filesystem toolset without overlapping form
   - `FsSandbox`: In-process workspace confinement, per-segment symlink checks, safe directory creation, and atomic writes.
   - `HostSandbox`: OS-level subprocess isolation (macOS `Seatbelt` `/usr/bin/sandbox-exec`, Linux `Bubblewrap` `bwrap`; fails closed if no backend is available).
 - **Three-Layer Registry Isolation**:
-  1. `CapabilityRegistry`: Top-level URI router for `tool://`, `operator://`, `validator://`, `probe://`, `connector://`, `mcp://`, and `script://` (longest-prefix routing; probes/compensators with `spec == null` are invisible to models).
+  1. `CapabilityRegistry`: Top-level URI router for `tool://`, `operator://`, `validator://`, `probe://`, `connector://`, `mcp://`, `script://`, and `device://` (`user_device` channel; longest-prefix routing; probes/compensators with `spec == null` are invisible to models).
   2. `ToolRegistry`: Model-visible tool specifications and built-in/MCP shadowing merge.
   3. `SkillRegistry`: Static `SKILL.md` discovery and on-demand loading.
 
@@ -64,6 +64,45 @@ Loom provides an orthogonal built-in filesystem toolset without overlapping form
 | `tool://fs/write` | `fs_write` | `local_operator` | `write_idempotent` | `reconcile` (`SHA-256`) | `path: string`, `content: string` | Create parent directories and atomically write files inside the workspace sandbox. |
 | `tool://fs/edit` | `fs_edit` | `local_operator` | `write_idempotent` | `reconcile` (`SHA-256`) | `path: string`, `old_string: string`, `new_string: string`, `expected_version?: string`, `replace_all?: bool` | Targeted replacement with optional `expected_version` SHA-256 optimistic lock. |
 | `mcp://<server>/<tool>` | `<tool>` | `connector` | As declared | As declared | Dynamic JSON Schema from MCP `tools/list` | Standard JSON-RPC 2.0 MCP client bridge to external domain tools or verifiers. |
+
+### 2.1 Capability URI Selection Matrix (Fail-Closed Rule)
+
+Never invent unregistered `operator://<domain>/<action>` URIs inside an SOP unless a corresponding host or kernel plugin actually registers that prefix in `CapabilityRegistry`. Loom's `CapabilityGateway` rejects unknown URIs fail-closed — there is no config flag to "allow" a nonexistent operator.
+
+| Goal | Recommended URI Prefix | Notes |
+| :--- | :--- | :--- |
+| Local file, search, shell, web | `tool://fs/*`, `tool://bash/exec`, `tool://web/*` | Built-in orthogonal primitives |
+| Custom local logic, scripts, API wrappers | **`script://<name>`** | Declare once under top-level `scripts` with SHA-256 lock; pack with `loom compile --sync-hashes` |
+| External services (Drive, GitHub, DB, SaaS) | **`mcp://<server>/<tool>`** | Register via `loom mcp add` or install a Loom plugin |
+| Native Desktop / GUI / Computer Use | **`device://desktop/*`** | 7 built-in primitives below (disabled by default; must be enabled on host) |
+| Human clarification inside a model step | `operator://hitl/ask_user` | Only built-in `operator://` tool registered by default |
+| Enterprise native resident capability | `operator://<custom>` (kernel plugin) | Only when explicitly registered via `loom_kernel_plugins` |
+
+### 2.2 Native Computer Use Primitives (`device://desktop/*`)
+
+Loom includes 7 built-in native Computer Use primitives under the `user_device` channel (`device://desktop/*`), separate from `operator://`:
+
+| Capability URI | Model Tool Name | `EffectSafety` | Purpose |
+| :--- | :--- | :--- | :--- |
+| `device://desktop/observe` | `desktop_observe` | `read_only` | Fused perception snapshot: accessibility tree (`e1..eM`), OCR (`v1..vN`), optional SoM screenshot artifact, and `world_hash`. |
+| `device://desktop/window` | `desktop_window` | `write_idempotent` | List visible windows (multi-display aware), `launch`, `focus`, or `resize_bounds`. |
+| `device://desktop/clipboard` | `desktop_clipboard` | `write_idempotent` | Read bounded UTF-8 text, write non-secret text, or capture a window image offscreen into the system clipboard. |
+| `device://desktop/act` | `desktop_act` | `write_non_idempotent` | Single atomic GUI action (`click`, `double_click`, `right_click`, `hover`, `drag`, `type_text`, `key_combo`, `scroll`) via `elem_id`, local VLA `semantic_query`, or `window_permille` `[0..1000]` coordinates. |
+| `device://desktop/batch` | `desktop_batch` | `write_non_idempotent` | Closed-loop 1–16 step micro-macro (0 cloud round-trips) with per-step local postconditions (`wait_for_label`, `expect_any_text`, `forbid_text`, `expect_hash_changed`). |
+| `device://desktop/fill_secret` | `desktop_fill_secret` | `write_non_idempotent` | Blind-inject a vault secret by `secret_key_name` directly into an input element without exposing plaintext to context, logs, or clipboard. |
+| `device://desktop/realtime` | `desktop_realtime` | `write_non_idempotent` | Millisecond System-1 VLA visual-motor fast loop (`run_blocking` or background `start` / `status` / `steer` / `stop`). |
+
+#### Host Activation & Configuration
+
+1. **Enable the device driver** (disabled by default for fail-closed security): pass `--enable-device-operator` on CLI or set `LOOM_DEVICE_DRIVER=native_os` in `~/.loom/.env` (this plugin's `mcp_config.json` enables it by default).
+2. **License feature bit**: the active offline license must include `desktop_operator` (included by default in trial, pro, and enterprise editions).
+3. **OS permissions & platform scope**: macOS requires **Accessibility** and **Screen Recording** permissions for the host app/Terminal (`loom_probe({"target": "device"})` verifies both). Currently the native OS driver is implemented for macOS; Windows and Linux return `BackendUnavailable`.
+4. **Optional visual grounding & realtime brain**: `semantic_query` reuses `work.gui.grounder` from `~/.loom/models.yaml` (override with `LOOM_GUI_GROUNDER_MODEL`). `device://desktop/realtime` accepts `LOOM_REALTIME_UDS_PATH`, `LOOM_REALTIME_HTTP_URL` / `LOOM_REALTIME_HTTP_MODEL`, or `LOOM_REALTIME_WS_URL`.
+
+#### SOP Best Practices for Computer Use
+
+- **Recommended (`model` step with scoped `allowed_uris`)**: For adaptive GUI tasks, grant only the required `device://desktop/*` URIs with `"max_safety": "write_non_idempotent"`, instruct the model to batch consecutive deterministic steps via `desktop_batch`, and attach an `acceptance` contract verifying the end state.
+- **Deterministic (`operator` step)**: For fixed actions (e.g., `device://desktop/window` to launch an app or `device://desktop/observe` to snapshot), invoke directly as an `operator` step. Any `write_non_idempotent` URI (`act`, `batch`, `fill_secret`, `realtime`) used as an `operator` step must declare explicit `compensation` (`mode: "auto"` or `"require_intervention"`).
 
 ---
 

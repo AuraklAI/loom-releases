@@ -2,6 +2,18 @@
 
 All notable user-facing changes to Loom CLI releases are documented here.
 
+## [v0.2.3] - 2026-12-27
+
+### Added
+- First-class `operator://computer-use` capability alias in `model` step `allowed_uris` (transparently expands to the 6 standard `device://desktop/{window,observe,act,batch,clipboard,realtime}` primitives while excluding `fill_secret` by default; `operator://computer-use/secrets` opts in to blind vault injection).
+- First-class deterministic `operator://computer-use` operator (`ComputerUseOperator`) for one-line `{"app": "...", "goal": "..."}` SOP `operator` steps with `OperatorSessionLease`, `AppFencePolicy`, automatic window launch/focus, realtime execution, and retry read-only `reconcile`.
+- Flexible multi-path JSON Schema resolution in `SchemaCatalog` supporting `definitions/<pack>/source/schemas/`, registered external/grouped packs and `.loom` bundles, `source/schemas/`, `schemas/`, and 1-level grouped `definitions/<group>/<pack>/source/schemas/`.
+- Added dedicated SOP Best Practices guide (`docs/guides/sop-best-practices.md` and `plugin/skills/loom-sop-author/references/sop-best-practices.md`) and synchronized `plugin/` and `docs/guides/` documentation.
+
+### Fixed
+- `loom check` / `loom_sop_check` now statically verifies that all non-inline `schema_conforms` and `progressive.item_schema` files exist and parse as valid JSON (`missing_schema_asset` / `invalid_schema_asset`), eliminating "`loom check` green -> runtime `schema not found`" failures.
+- Fixed `loom exec --def` CLI flag typo (`-d`) across operator and SOP documentation.
+
 ## [v0.2.2] - 2026-12-27
 
 ### Added

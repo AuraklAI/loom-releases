@@ -58,7 +58,7 @@ Closing this `GET` stream only unsubscribes from events and never cancels the un
 #   --allow-fake-ip          --enable-device-operator --local
 
 # Execute SOP (.loom / sop.json / package dir) or freeform prompt
-loom exec -d ./workflow.loom -i '{"key":"value"}'
+loom exec --def ./workflow.loom -i '{"key":"value"}'
 loom exec "Inspect local logs and summarize errors"
 
 # Validate & compile self-contained portable .loom bundle (auto-syncing script sha256)

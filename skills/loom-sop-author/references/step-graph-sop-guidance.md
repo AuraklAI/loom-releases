@@ -152,6 +152,7 @@ flowchart TB
 - `ontology_snapshot`: **`ontology_type` is required non-empty**.
 - `unstructured_text`: allowed only under `profile: "lightweight"`.
 - **Single Primary Output Slot Convention**: Each step should declare **1 primary output slot** (e.g. `"result"` or `"request"`) holding a structured JSON object with all fields produced by that step.
+- **JSON Schema Resolution (`schema://<pack>/<name>/v1`)**: Schemas resolve automatically from `definitions/<pack>/source/schemas/<name>.json`, registered external/grouped pack `source/schemas/<name>.json` or packed `.loom` bundles, `source/schemas/<name>.json` / `schemas/<name>.json`, and grouped `definitions/<group>/<pack>/source/schemas/<name>.json`. Do **not** put JSON Schemas in `ontology_imports`. `loom check` statically verifies every non-inline `schema_conforms` and `progressive.item_schema` file exists and is valid JSON (`missing_schema_asset` / `invalid_schema_asset`).
 
 ### 4.3 Step Fields (Exactly 10 Allowed Keys)
 
@@ -176,26 +177,26 @@ flowchart TB
 ```json
 "action": {
   "kind": "operator",
-  "target_uri": "connector://erp/create_material_request",
+  "target_uri": "mcp://erp/create_material_request",
   "effect_safety": "write_non_idempotent",
   "ontology_action": "urn:aurakl:ont:supply_chain:CreateMaterialRequest",
   "preflight_required": true,
   "compensation": {
     "mode": "auto",
-    "target_uri": "connector://erp/cancel_material_request",
+    "target_uri": "mcp://erp/cancel_material_request",
     "input_mapping": { "cancel_id": { "receipt_pointer": "/external_id" } }
   }
 }
 ```
 - Any `effect_safety` other than `"read_only"` **must** declare `compensation` with `"mode": "auto"` (plus `target_uri`) or `"mode": "require_intervention"` (plus non-empty `reason`), else `.missing_write_compensation`.
 
-> **URI Selection Rule (Fail-Closed)**: Do **not** invent custom `operator://<domain>/<action>` URIs unless backed by a registered host/kernel plugin — Loom's `CapabilityGateway` rejects unregistered URIs fail-closed. Use `script://<name>` for custom local logic (declared under top-level `scripts` and sealed with `loom compile --sync-hashes`), `mcp://<server>/<tool>` for external services, `tool://...` for built-in fs/web/bash tools, and `device://desktop/*` for native Computer Use (when enabled via `--enable-device-operator` or `LOOM_DEVICE_DRIVER=native_os`). Note that `operator://nexus/...` examples later in this guide are illustrative placeholders for enterprise kernel-registered connectors, not default built-ins.
+> **URI Selection Rule (Fail-Closed)**: Do **not** invent custom `operator://<domain>/<action>` URIs unless backed by a registered host/kernel plugin — Loom's `CapabilityGateway` rejects unregistered URIs fail-closed. Use **`operator://computer-use`** for one-line deterministic desktop automation (`{"app": "...", "goal": "..."}`, enabled via `--enable-device-operator` or `LOOM_DEVICE_DRIVER=native_os`), `script://<name>` for custom local logic (declared under top-level `scripts` and sealed with `loom compile --sync-hashes`), `mcp://<server>/<tool>` for external services (registered via `loom mcp add <server> ...` or an enabled plugin), and `tool://...` for built-in fs/web/bash tools.
 
 #### 2) `"model"` (Bounded LLM Step)
 ```json
 "action": {
   "kind": "model",
-  "model_plan": "model_plan://default/structured_producer/v1",
+  "model_plan": "model://work.reasoning.primary",
   "guidance": {
     "instructions": "Draft the material request JSON strictly matching source order fields.",
     "standards": ["standard://supply_chain/material_rules/v1"]
@@ -215,20 +216,14 @@ flowchart TB
   - `["tool://..."]`: allowlisted tools intersected with run-level permissions.
   - `null` / omitted: inherits run-level allowlist without narrowing.
 - `work_mode`: `"single_submission"` (default) or `"progressive"` (`source`, `manifest_schema`, `item_schema`, `items_path`, `item_id_path`—`source` must also be bound in step `inputs`).
-- **Computer Use Best Practice**: For adaptive GUI/desktop steps (requires `--enable-device-operator` or `LOOM_DEVICE_DRIVER=native_os`), use a scoped allowlist instead of `null`:
+- **Computer Use Best Practice**: For adaptive GUI/desktop steps (requires `--enable-device-operator` or `LOOM_DEVICE_DRIVER=native_os`), simply use the 1-line alias instead of listing internal primitives:
   ```json
   "capability_policy": {
-    "allowed_uris": [
-      "device://desktop/window",
-      "device://desktop/observe",
-      "device://desktop/batch",
-      "device://desktop/act",
-      "device://desktop/clipboard"
-    ],
+    "allowed_uris": ["operator://computer-use"],
     "max_safety": "write_non_idempotent"
   }
   ```
-  Guide the step to merge consecutive deterministic clicks/inputs into `desktop_batch` (0 cloud round-trips with local postcondition assertions) and pair with a step-level `acceptance` contract. See [Capabilities & Validators Spec §2.2](sop-capabilities-and-validators-spec.md#22-native-computer-use-primitives-devicedesktop).
+  `"operator://computer-use"` expands to the 6 standard desktop primitives (`window`, `observe`, `act`, `batch`, `clipboard`, `realtime`) while excluding `fill_secret` by default; add `"operator://computer-use/secrets"` only when blind vault injection is required. Guide the step to merge consecutive deterministic clicks/inputs into `desktop_batch` and pair with a step-level `acceptance` contract. For advanced per-primitive `device://desktop/*` scoping, see [Capabilities & Validators Spec §2.2 Appendix](sop-capabilities-and-validators-spec.md#22-native-computer-use-operatorcomputer-use).
 
 #### 3) `"human"` (Persistent Zero-Memory HITL Pause)
 ```json
@@ -350,6 +345,19 @@ flowchart TB
 | `.invalid_acceptance_contract` | Empty `hard_requirements`, unknown criterion ref, overlap with `advisory`, hard requirement placed inside `expression.any`, or empty `required_evidence` |
 | `.selector_out_of_scope` | Step acceptance reads unbound upstream slot or `step_report`; final acceptance reads slot not exposed in `final_outputs` |
 | `.invalid_external_reference` | Empty `iri`, `version`, or `digest` in `ontology_imports` |
+| `missing_schema_asset` | Non-inline `schema_conforms` or `progressive.item_schema` file is missing from lookup paths (`definitions/<pack>/source/schemas/<name>.json`, grouped `definitions/<group>/<pack>/source/schemas/<name>.json`, `source/schemas/<name>.json`, `schemas/<name>.json`, or `.loom` bundle) |
+| `invalid_schema_asset` | Loaded JSON Schema file failed to parse or root is not an object/boolean |
+
+#### Compliant vs. Non-Compliant Authoring Summary
+
+| Dimension | Compliant (Standard) | Non-Compliant (Rejected or Fails at Runtime) |
+| :--- | :--- | :--- |
+| Format & strict keys | `"format_version": 1`; allowlisted keys only | Version `2`, extra comment keys, or duplicate keys |
+| Capability URIs | `tool://fs/*`, `tool://web/*`, `tool://bash/exec`, `operator://computer-use` (opt-in `/secrets`), `operator://hitl/ask_user`, `script://<name>`, `mcp://<server>/<tool>` | Invented unregistered `operator://<domain>/<action>` (e.g., `operator://self_media/...`) |
+| `model_plan` | Configured slot such as `"model://work.reasoning.primary"` | Nonexistent `"model_plan://default/..."` |
+| JSON Schema layout | Place at `source/schemas/<name>.json` and run `loom check` | Putting `schema://...` in `ontology_imports` or skipping `loom check` |
+| Side effects & rework | `compensation` for non-`read_only` `operator`; `max_attempts >= 2` for rework/cycles; odd `panel_size` for `independent_judge` | Missing write compensation, `max_attempts: 1` on cycles, even judge `panel_size` |
+| Dataflow dominance | All bound `inputs` are dominated; `final_outputs` produced on every path to `end` | Reading bypassed branch outputs or missing a final output on one path |
 
 ### 6.2 CLI & MCP Verification Commands
 
@@ -359,8 +367,8 @@ loom check ./definitions/my_sop/ --json
 
 # Compile canonical plaintext or encrypted .loom bundle (or MCP tool: loom_sop_compile)
 export LOOM_KEK_HEX="00112233445566778899aabbccddeeff"
-loom compile ./definitions/my_sop/ -o my_sop@1.0.0.loom
-loom compile ./definitions/my_sop/ --cipher sm4-gcm --hash sm3 --kek-file ./tenant.kek --publish --channel stable
+loom compile ./definitions/my_sop/ --sync-hashes -o my_sop@1.0.0.loom
+loom compile ./definitions/my_sop/ --sync-hashes --cipher sm4-gcm --hash sm3 --kek-file ./tenant.kek --publish --channel stable
 ```
 
 ---
@@ -444,7 +452,7 @@ Every dimension (`conformance`, `grounding`, `coverage`, `consistency`, `effecti
       "objective": "Fetch source sales order snapshot by order key",
       "action": {
         "kind": "operator",
-        "target_uri": "operator://nexus/get_order",
+        "target_uri": "mcp://erp/get_order",
         "effect_safety": "read_only"
       },
       "inputs": {
@@ -464,7 +472,7 @@ Every dimension (`conformance`, `grounding`, `coverage`, `consistency`, `effecti
       "objective": "Produce restock JSON containing order_no and requested_units equal to source order units",
       "action": {
         "kind": "model",
-        "model_plan": "model_plan://default/structured_producer/v1",
+        "model_plan": "model://work.reasoning.primary",
         "guidance": {
           "instructions": "Generate restock request JSON from input order; requested_units must equal order.units."
         },
@@ -567,7 +575,7 @@ Every dimension (`conformance`, `grounding`, `coverage`, `consistency`, `effecti
       "objective": "Load frozen customer master profile for the requested customer",
       "action": {
         "kind": "operator",
-        "target_uri": "operator://nexus/get_customer",
+        "target_uri": "mcp://crm/get_customer",
         "effect_safety": "read_only"
       },
       "inputs": {
@@ -593,7 +601,7 @@ Every dimension (`conformance`, `grounding`, `coverage`, `consistency`, `effecti
       "objective": "Query 12-month payment history for the customer",
       "action": {
         "kind": "operator",
-        "target_uri": "connector://erp/query_ledger",
+        "target_uri": "mcp://erp/query_ledger",
         "effect_safety": "read_only"
       },
       "inputs": {
@@ -610,7 +618,7 @@ Every dimension (`conformance`, `grounding`, `coverage`, `consistency`, `effecti
       "objective": "Query customer risk tier and max_allowed_limit",
       "action": {
         "kind": "operator",
-        "target_uri": "connector://risk/eval_customer",
+        "target_uri": "mcp://risk/eval_customer",
         "effect_safety": "read_only"
       },
       "inputs": {
@@ -627,7 +635,7 @@ Every dimension (`conformance`, `grounding`, `coverage`, `consistency`, `effecti
       "objective": "Produce customer_id, proposed_limit, and rationale respecting risk max_allowed_limit",
       "action": {
         "kind": "model",
-        "model_plan": "model_plan://default/structured_producer/v1",
+        "model_plan": "model://work.reasoning.primary",
         "guidance": {
           "instructions": "Synthesize customer, ledger, and risk into credit proposal JSON; proposed_limit must not exceed risk.max_allowed_limit.",
           "standards": ["standard://finance/credit_policy/v1"]
@@ -734,13 +742,13 @@ Every dimension (`conformance`, `grounding`, `coverage`, `consistency`, `effecti
       "objective": "Update customer credit limit in core billing system and return commit receipt",
       "action": {
         "kind": "operator",
-        "target_uri": "connector://billing/update_credit_limit",
+        "target_uri": "mcp://billing/update_credit_limit",
         "effect_safety": "write_idempotent",
         "ontology_action": "urn:aurakl:ont:finance:UpdateCreditLimit",
         "preflight_required": true,
         "compensation": {
           "mode": "auto",
-          "target_uri": "connector://billing/rollback_credit_limit",
+          "target_uri": "mcp://billing/rollback_credit_limit",
           "input_mapping": { "change_tx_id": { "receipt_pointer": "/tx_id" } }
         }
       },

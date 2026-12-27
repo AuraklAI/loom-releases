@@ -41,6 +41,19 @@ definitions/<pkg>/
    - An expansion stack detects cyclic includes immediately (`CyclicInclude`).
    - The expanded document feeds directly into `step_graph.codec.compileAndSeal` for full static validation and sealing.
 
+### 1.2 JSON Schema Resolution & Static Check Rules
+
+Loom resolves `schema://<pack>/<name>[/<version>]` URIs automatically across the following safe priority order (ASCII alphanumeric, `-`, and `_` segments only; no path traversal):
+
+1. `definitions/<pack>/source/schemas/<name>.json` (standard flat package layout)
+2. Registered external or grouped package `source/schemas/<name>.json` / self-contained `.loom` bundle assets (via `PackageAssetRegistry`)
+3. `source/schemas/<name>.json`, then `schemas/<name>.json` (package-local or workspace-root fallback)
+4. One-level grouped layout `definitions/<group>/<pack>/source/schemas/<name>.json` (e.g., `definitions/self-media/<pack>/source/schemas/<name>.json`)
+
+- **Static Presence & Syntax Check**: During `loom check` / `loom_sop_check` and `loom compile`, Loom validates that every non-inline `schema_conforms` and `progressive.item_schema` reference resolves to an existing, valid JSON object/boolean schema (`missing_schema_asset` or `invalid_schema_asset`). Inline `{...}` JSON Schemas and query-parameter schemas containing `?` require no disk file.
+- **Self-Contained Bundling**: Running `loom compile <entry> --sync-hashes -o dist/<name>.loom` packs `schemas/` directly into the portable `.loom` file so it runs cleanly in any empty workspace.
+- **Not `ontology_imports`**: Do **not** register JSON Schemas inside `ontology_imports`; `ontology_imports` is reserved strictly for RDF/OWL ontology IRIs consumed by `ontology_validator`.
+
 ---
 
 ## 2. Orthogonal Built-In Tools, Sandboxing & Registry Isolation
@@ -74,13 +87,68 @@ Never invent unregistered `operator://<domain>/<action>` URIs inside an SOP unle
 | Local file, search, shell, web | `tool://fs/*`, `tool://bash/exec`, `tool://web/*` | Built-in orthogonal primitives |
 | Custom local logic, scripts, API wrappers | **`script://<name>`** | Declare once under top-level `scripts` with SHA-256 lock; pack with `loom compile --sync-hashes` |
 | External services (Drive, GitHub, DB, SaaS) | **`mcp://<server>/<tool>`** | Register via `loom mcp add` or install a Loom plugin |
-| Native Desktop / GUI / Computer Use | **`device://desktop/*`** | 7 built-in primitives below (disabled by default; must be enabled on host) |
+| Native Desktop / GUI / Computer Use | **`operator://computer-use`** | Recommended ergonomic URI (auto-expands to 6 desktop primitives excluding `fill_secret`; add `operator://computer-use/secrets` to opt in). Also works directly as a deterministic `operator` step. Low-level `device://desktop/*` remains supported for fine-grained scoping. |
 | Human clarification inside a model step | `operator://hitl/ask_user` | Only built-in `operator://` tool registered by default |
 | Enterprise native resident capability | `operator://<custom>` (kernel plugin) | Only when explicitly registered via `loom_kernel_plugins` |
 
-### 2.2 Native Computer Use Primitives (`device://desktop/*`)
+### 2.2 Native Computer Use (`operator://computer-use`)
 
-Loom includes 7 built-in native Computer Use primitives under the `user_device` channel (`device://desktop/*`), separate from `operator://`:
+Use **`operator://computer-use`** directly — you do **not** need to memorize internal `device://desktop/*` primitive URIs.
+
+#### Recommended Quick Usage
+
+**Pattern A — Adaptive `model` step (recommended for multi-step UI tasks):**
+
+```json
+"action": {
+  "kind": "model",
+  "model_plan": "model://default",
+  "guidance": {
+    "instructions": "Operate the target app to complete the task; batch consecutive deterministic UI steps."
+  },
+  "capability_policy": {
+    "allowed_uris": ["operator://computer-use"],
+    "max_safety": "write_non_idempotent"
+  }
+}
+```
+
+- `"operator://computer-use"` transparently expands to the 6 standard desktop tools (`window`, `observe`, `act`, `batch`, `clipboard`, `realtime`) while **excluding `fill_secret` by default** to minimize credential exposure.
+- Add `"operator://computer-use/secrets"` only when a step genuinely needs blind vault credential injection (`device://desktop/fill_secret`).
+
+**Pattern B — Deterministic `operator` step (one-line goal execution):**
+
+```json
+"action": {
+  "kind": "operator",
+  "target_uri": "operator://computer-use",
+  "effect_safety": "write_non_idempotent",
+  "compensation": {
+    "mode": "require_intervention",
+    "reason": "Review desktop side effects manually if the run fails after UI actions."
+  }
+},
+"inputs": {
+  "app": "CapCut",
+  "goal": "Export the rough cut timeline as MP4",
+  "max_duration_ms": 120000
+}
+```
+
+- Internally enforces `OperatorSessionLease` + `AppFencePolicy` (blocking high-risk terminals and password managers by default), launches/focuses the target window via `desktop_window`, runs the `desktop_realtime` closed loop, and returns a structured JSON receipt.
+- On retry (`claim_attempts > 1`), it never blindly replays UI inputs and routes to read-only `reconcile`.
+- Registered with `spec: null` under `.local_operator`, so it does not add a duplicate tool to model tool lists.
+
+#### Host Activation & Configuration
+
+1. **Enable the device driver** (disabled by default for fail-closed security): pass `--enable-device-operator` on CLI or set `LOOM_DEVICE_DRIVER=native_os` in `~/.loom/.env` (this plugin's `mcp_config.json` enables it by default).
+2. **License feature bit**: the active offline license must include `desktop_operator` (included by default in trial, pro, and enterprise editions).
+3. **OS permissions & platform scope**: macOS requires **Accessibility** and **Screen Recording** permissions for the host app/Terminal (`loom_probe({"target": "device"})` verifies both). Currently the native OS driver is implemented for macOS; Windows and Linux return `BackendUnavailable`.
+4. **Optional visual grounding & realtime brain**: `semantic_query` reuses `work.gui.grounder` from `~/.loom/models.yaml` (override with `LOOM_GUI_GROUNDER_MODEL`). `operator://computer-use` / `device://desktop/realtime` accept `LOOM_REALTIME_UDS_PATH`, `LOOM_REALTIME_HTTP_URL` / `LOOM_REALTIME_HTTP_MODEL`, or `LOOM_REALTIME_WS_URL`.
+
+#### Appendix: Advanced Fine-Grained `device://desktop/*` Primitives
+
+Power users who want to restrict a step to a single low-level primitive (for example, read-only `device://desktop/observe` snapshots with zero click rights) can still reference the 7 underlying `user_device` URIs directly:
 
 | Capability URI | Model Tool Name | `EffectSafety` | Purpose |
 | :--- | :--- | :--- | :--- |
@@ -92,17 +160,7 @@ Loom includes 7 built-in native Computer Use primitives under the `user_device` 
 | `device://desktop/fill_secret` | `desktop_fill_secret` | `write_non_idempotent` | Blind-inject a vault secret by `secret_key_name` directly into an input element without exposing plaintext to context, logs, or clipboard. |
 | `device://desktop/realtime` | `desktop_realtime` | `write_non_idempotent` | Millisecond System-1 VLA visual-motor fast loop (`run_blocking` or background `start` / `status` / `steer` / `stop`). |
 
-#### Host Activation & Configuration
-
-1. **Enable the device driver** (disabled by default for fail-closed security): pass `--enable-device-operator` on CLI or set `LOOM_DEVICE_DRIVER=native_os` in `~/.loom/.env` (this plugin's `mcp_config.json` enables it by default).
-2. **License feature bit**: the active offline license must include `desktop_operator` (included by default in trial, pro, and enterprise editions).
-3. **OS permissions & platform scope**: macOS requires **Accessibility** and **Screen Recording** permissions for the host app/Terminal (`loom_probe({"target": "device"})` verifies both). Currently the native OS driver is implemented for macOS; Windows and Linux return `BackendUnavailable`.
-4. **Optional visual grounding & realtime brain**: `semantic_query` reuses `work.gui.grounder` from `~/.loom/models.yaml` (override with `LOOM_GUI_GROUNDER_MODEL`). `device://desktop/realtime` accepts `LOOM_REALTIME_UDS_PATH`, `LOOM_REALTIME_HTTP_URL` / `LOOM_REALTIME_HTTP_MODEL`, or `LOOM_REALTIME_WS_URL`.
-
-#### SOP Best Practices for Computer Use
-
-- **Recommended (`model` step with scoped `allowed_uris`)**: For adaptive GUI tasks, grant only the required `device://desktop/*` URIs with `"max_safety": "write_non_idempotent"`, instruct the model to batch consecutive deterministic steps via `desktop_batch`, and attach an `acceptance` contract verifying the end state.
-- **Deterministic (`operator` step)**: For fixed actions (e.g., `device://desktop/window` to launch an app or `device://desktop/observe` to snapshot), invoke directly as an `operator` step. Any `write_non_idempotent` URI (`act`, `batch`, `fill_secret`, `realtime`) used as an `operator` step must declare explicit `compensation` (`mode: "auto"` or `"require_intervention"`).
+> When invoking any `write_non_idempotent` primitive (`act`, `batch`, `fill_secret`, `realtime`) directly as a deterministic `operator` step, you must declare explicit `compensation` (`mode: "auto"` or `"require_intervention"`).
 
 ---
 

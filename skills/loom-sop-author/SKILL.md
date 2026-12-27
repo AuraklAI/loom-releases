@@ -13,18 +13,20 @@ StepGraph turns fragile free-text prompts into **deterministic, auditable, seale
 
 Do not guess StepGraph field names, enum values, or sandbox rules — read the specific reference file in `references/` when needed:
 
-1. **Full StepGraph Schema, Enums, Acceptance Contracts & Templates**: [references/step-graph-sop-guidance.md](references/step-graph-sop-guidance.md)
+1. **Best Practices (`operator://computer-use`, URI Selection, `schema://` & Delivery Loop)**: [references/sop-best-practices.md](references/sop-best-practices.md)
+   - Capability URI decision tree (never invent unregistered `operator://`), `operator://computer-use` patterns, schema lookup order, anti-pattern replacements, and 4-step delivery loop
+2. **Full StepGraph Schema, Enums, Acceptance Contracts & Templates**: [references/step-graph-sop-guidance.md](references/step-graph-sop-guidance.md)
    - Quick skeleton & mental model (Ch. 1–2)
    - Data types & JSON Pointer selectors including `/*/` array projection (Ch. 3)
    - Complete field reference: top-level, steps, 4 actions (`operator` / `model` / `human` / `subrun`), 4 transitions (`goto` / `branch` / `parallel` / `end`), failure/retry/rollback (Ch. 4)
    - Complete enum dictionary (Ch. 5)
    - Validation & 5-step AcceptanceContract authoring guide (Ch. 6–7)
    - Production templates & pre-launch checklist (Ch. 8)
-2. **Modular `$include` Packaging, Built-in Tools & 3-Layer Generic Verifiers**: [references/sop-capabilities-and-validators-spec.md](references/sop-capabilities-and-validators-spec.md)
+3. **Modular `$include` Packaging, Built-in Tools & 3-Layer Generic Verifiers**: [references/sop-capabilities-and-validators-spec.md](references/sop-capabilities-and-validators-spec.md)
    - `$include` resolution & security rules, `tool://fs/*`, `probe://audit/*`, `mcp://*`
-3. **External Scripts & OS Sandbox Policy**: [references/sop-script-sandbox-spec.md](references/sop-script-sandbox-spec.md)
+4. **External Scripts & OS Sandbox Policy**: [references/sop-script-sandbox-spec.md](references/sop-script-sandbox-spec.md)
    - Declaring scripts with `sha256` content lock, `read_only` vs `write_idempotent`, network/env allowlists, host policy ceilings
-4. **Independent Blind QA, Canary, Promote & Emergency Rollback**: [references/release-qa-operations-guide.md](references/release-qa-operations-guide.md)
+5. **Independent Blind QA, Canary, Promote & Emergency Rollback**: [references/release-qa-operations-guide.md](references/release-qa-operations-guide.md)
    - Author/QA principal separation, `qa_suite.json` template, canary traffic weights, emergency drain & SAGA rollback
 
 ## 2. Recommended Modular Package Layout
@@ -54,6 +56,14 @@ definitions/<sop-name>/
     └── <sop-name>.loom                 # Self-contained portable bundle (plain or LEN2-encrypted)
 ```
 
+> **Schema URI & File Resolution (`schema://<pack>/<name>/v1`)**: Loom automatically resolves schema URIs in priority order without requiring `ontology_imports`:
+> 1. `definitions/<pack>/source/schemas/<name>.json` (standard flat package layout);
+> 2. Registered external/grouped pack `source/schemas/<name>.json` or self-contained `.loom` bundle assets;
+> 3. `source/schemas/<name>.json` or `schemas/<name>.json` (package-local or workspace root);
+> 4. Grouped layout `definitions/<group>/<pack>/source/schemas/<name>.json` (e.g., `definitions/self-media/<pack>/source/schemas/<name>.json`).
+>
+> `loom_sop_check` / `loom check` statically verifies that every `schema_conforms` and `progressive.item_schema` file exists and parses as valid JSON (`missing_schema_asset` / `invalid_schema_asset`), eliminating "`loom check` green → runtime `schema not found`" surprises. Inline `{...}` JSON schemas and `schema://...?k=int` query-parameter schemas require no disk file. `ontology_imports` is **only** for RDF/OWL ontology IRIs (`ontology_validator`), not JSON Schema registration.
+
 ## 3. Non-Negotiable Authoring Invariants
 
 - **Strict Schema & Zero Unknown Keys**: `format_version` must be `1`. Every unknown key or misspelled enum is rejected at compile time.
@@ -61,6 +71,7 @@ definitions/<sop-name>/
 - **Candidate vs. Accepted Isolation**: Every critical `model` or `operator` step should define an `acceptance` contract (`schema_conforms`, `required_fields`, `set_coverage`, `ref_integrity`, `probe://audit/*`, or `verifier://independent_judge`).
 - **Heterogeneous Judge Panel Pool Rule**: When configuring `verifier://independent_judge`, prefer pool-driven odd `panel_size` (e.g., `3` or `5`) without hardcoding fragile `panel_members`; even `panel_size` is rejected to prevent ties, and the runtime draws distinct backup judges if a seat hits `429`.
 - **Self-Contained Script Integrity (`sync_script_hashes`)**: Whenever scripts under `source/scripts/` change, compile with `sync_script_hashes: true` (CLI: `--sync-hashes`) so Loom recomputes every script's `sha256:<hex>` digest from disk and packs `scripts/`, `resources/`, `schemas/`, `standards/`, `templates/`, `expert/`, and `skills/` directly into one portable `.loom` file that runs in any empty directory.
+- **Computer Use Simplicity (`operator://computer-use`)**: For adaptive GUI tasks inside a `model` step, simply set `"allowed_uris": ["operator://computer-use"]` (auto-expands to the 6 standard desktop primitives while keeping `fill_secret` excluded by default; add `"operator://computer-use/secrets"` only when blind vault injection is required). For deterministic desktop steps, use `{"kind": "operator", "target_uri": "operator://computer-use"}` with `{"app": "...", "goal": "..."}`. Never invent unregistered `operator://<custom>/...` URIs.
 - **Write-Side Rollback & Reconcile**: Any step with non-read-only external side effects must declare an explicit compensation (`rollback`) or reconciliation strategy; never weaken an acceptance check or drop requirements just to make validation pass.
 
 ## 4. Two-Track Delivery Loop

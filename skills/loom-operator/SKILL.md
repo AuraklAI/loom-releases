@@ -25,7 +25,7 @@ For exact parameter schemas, response fields, and verified CLI syntax, read [ref
   - optional `def_kind` (defaults to auto-detection, e.g. `"step_graph"`).
 - CLI equivalent:
   ```sh
-  loom exec -d ./my_workflow.loom -i '{"topic":"..."}'
+  loom exec --def ./my_workflow.loom -i '{"topic":"..."}'
   ```
 - When a run completes with formal deliverables, fetch the accepted output slot via `loom_run_deliverable` (`session_id` + `output_name` + `workspace_dir`) instead of relying only on the short run summary.
 
@@ -34,8 +34,9 @@ For exact parameter schemas, response fields, and verified CLI syntax, read [ref
 - Reuse a conversation/session by passing `session_id` (decimal string returned by a prior `loom_exec`), and supply `idempotency_key` on retries to deduplicate safely.
 - When controlling local desktop apps (WeChat, Safari, Finder, etc.):
   1. Loom enables its native desktop plane when launched with `--enable-device-operator` (enabled by default in this plugin) and the active license includes the desktop feature bit.
-  2. If a desktop call fails with a permission error, run `loom_probe` with `{"target": "device", "workspace_dir": "<project_abs_path>"}`.
-  3. If macOS reports `accessibility=false` or `screen_recording=false`, instruct the user to enable **Accessibility** and **Screen Recording** for this host app in **System Settings → Privacy & Security** (or run `loom --enable-device-operator mcp serve --transport http --listen 127.0.0.1:8787 --path /mcp` in a granted Terminal).
+  2. In StepGraph SOPs, use `"operator://computer-use"` directly (in `model` step `allowed_uris` or as a deterministic `operator` step with `{"app": "...", "goal": "..."}`) — no need to list internal `device://desktop/*` URIs (add `"operator://computer-use/secrets"` only when blind vault injection is required).
+  3. If a desktop call fails with a permission error, run `loom_probe` with `{"target": "device", "workspace_dir": "<project_abs_path>"}`.
+  4. If macOS reports `accessibility=false` or `screen_recording=false`, instruct the user to enable **Accessibility** and **Screen Recording** for this host app in **System Settings → Privacy & Security** (or run `loom --enable-device-operator mcp serve --transport http --listen 127.0.0.1:8787 --path /mcp` in a granted Terminal).
 
 ### C. Long-Running / Asynchronous Runs (`start_only`)
 - Pass `"start_only": true` to `loom_exec` for multi-minute SOPs when you want an immediate `run_id` + `session_id` (`stage: "accepted_pending_start"`).
@@ -89,4 +90,5 @@ If `loom_exec` returns `status: "suspended"` with a `hitl_prompt` object:
 | `missing_kek` when compiling/running encrypted `.loom` | No KEK configured. Ask user to save their 32-hex KEK into `~/.loom/kek.key` (`chmod 600`) or pass `--kek-file` / `LOOM_KEK_HEX` (or pass `plain: true` when compiling plaintext). |
 | Public web/model egress blocked on `198.18.x.x` | Local proxy Fake-IP DNS active (e.g., Clash/Surge). Set `LOOM_ALLOW_FAKE_IP=1` in `~/.loom/.env` or pass `--allow-fake-ip`. |
 | `accessibility=false` or `screen_recording=false` from `loom_probe(target="device")` | Missing macOS TCC permissions. Guide user to grant Accessibility & Screen Recording in System Settings → Privacy & Security, or run `loom --enable-device-operator mcp serve --transport http` from a granted Terminal. |
+| `missing_schema_asset` or `schema not found` | Referenced `schema://<pack>/<name>/v1` file is missing from lookup paths (do **not** use `ontology_imports` for JSON Schemas). Place the file at `definitions/<pack>/source/schemas/<name>.json`, grouped `definitions/<group>/<pack>/source/schemas/<name>.json`, or `schemas/<name>.json` (or run `loom compile --sync-hashes` to bundle all schemas into a self-contained `.loom` file). |
 | Model / provider not found in a new directory | Global `~/.loom/models.yaml` or `~/.loom/.env` not configured yet. Ask user to configure `~/.loom/models.yaml` and `~/.loom/.env` once so every workspace inherits them automatically. |

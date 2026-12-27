@@ -1,7 +1,7 @@
 {
   "name": "loom",
   "displayName": "Loom",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "Deterministic agent & StepGraph SOP runtime with native desktop/computer-use, HITL approvals, run forking, and SOP authoring/QA/release governance.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [

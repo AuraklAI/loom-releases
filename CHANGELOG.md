@@ -2,6 +2,16 @@
 
 All notable user-facing changes to Loom CLI releases are documented here.
 
+## [v0.2.4] - 2026-12-27
+
+### Added
+- Native Windows CLI builds and `.zip` release archives for `windows-x86_64` and `windows-aarch64` (alongside macOS and Linux `.tar.gz` archives).
+- Native Windows PowerShell installer (`irm https://crevo.aurakl.ai/install.ps1 | iex`) and safe uninstaller (`irm https://crevo.aurakl.ai/uninstall.ps1 | iex`), plus POSIX one-line uninstaller (`curl -fsSL https://crevo.aurakl.ai/uninstall.sh | sh`) that preserves `~/.loom_secrets/`.
+- Live release version resolution from `manifest.json` in `install.sh` / `install.ps1`, plus expanded starter `~/.loom/models.yaml` (with `work.tactical.fast` and direct/local examples) and `~/.loom/.env.example`.
+
+### Fixed
+- Guard POSIX-only `std.DynLib` kernel plugin loader on Windows (`src/platform/plugins/kernel/cdylib.zig`) so Windows cross-compilation succeeds cleanly.
+
 ## [v0.2.3] - 2026-12-27
 
 ### Added

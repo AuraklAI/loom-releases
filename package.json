@@ -1,6 +1,6 @@
 {
   "name": "@aurakl/loom-plugin",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "description": "Loom deterministic agent & StepGraph SOP runtime plugin: skills, prompt templates, and MCP server configuration for Pi and multi-ecosystem coding agents.",
   "keywords": [
     "pi-package",
